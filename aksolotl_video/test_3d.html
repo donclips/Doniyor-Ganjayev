@@ -1,0 +1,60 @@
+<!doctype html><style>body{margin:0;background:#000}</style><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const W=1080,H=1920,V=(x,y,z)=>new THREE.Vector3(x,y,z);
+let s=7;const R=()=>(s=(s*16807)%2147483647)/2147483647;
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.toneMapping=THREE.ACESFilmicToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(r.domElement);
+const sc=new THREE.Scene();
+const bc=document.createElement('canvas');bc.width=4;bc.height=512;const g=bc.getContext('2d'),gr=g.createLinearGradient(0,0,0,512);gr.addColorStop(0,'#2b7f95');gr.addColorStop(.45,'#0a3450');gr.addColorStop(1,'#020a14');g.fillStyle=gr;g.fillRect(0,0,4,512);
+sc.background=new THREE.CanvasTexture(bc);sc.background.colorSpace=THREE.SRGBColorSpace;sc.fog=new THREE.FogExp2(0x08304a,.055);
+sc.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;sc.environmentIntensity=.25;
+const cam=new THREE.PerspectiveCamera(38,W/H,.1,100);cam.position.set(1.6,1.5,10.5);cam.lookAt(0,.35,0);
+const skin=(c,o={})=>new THREE.MeshPhysicalMaterial({color:c,roughness:.55,clearcoat:.5,clearcoatRoughness:.3,sheen:1,sheenColor:0xffc0d0,emissive:c,emissiveIntensity:.05,...o});
+const pink=0xf49ab2, gillC=0xe0345f;
+const ax=new THREE.Group();sc.add(ax);
+function add(m,p=ax){m.castShadow=m.receiveShadow=true;p.add(m);return m}
+function tube(pts,r0,r1,mat,p=ax,seg=40){const c=new THREE.CatmullRomCurve3(pts),geo=new THREE.TubeGeometry(c,seg,1,16,false),a=geo.attributes.position;
+ for(let i=0;i<=seg;i++){const t=i/seg,cp=c.getPointAt(t),rr=r0+(r1-r0)*t;for(let j=0;j<=16;j++){const k=i*17+j,v=new THREE.Vector3().fromBufferAttribute(a,k).sub(cp).multiplyScalar(rr).add(cp);a.setXYZ(k,v.x,v.y,v.z)}}
+ geo.computeVertexNormals();add(new THREE.Mesh(geo,mat),p);for(const [q,rr] of[[0,r0],[1,r1]]){const e=add(new THREE.Mesh(new THREE.SphereGeometry(rr,16,12),mat),p);e.position.copy(c.getPointAt(q))}return c}
+// smooth head+body with metaballs
+const mc=new MarchingCubes(110,skin(pink),false,false,400000);mc.isolation=80;const S=3.4;mc.scale.setScalar(S);
+const ball=(x,y,z,rad)=>mc.addBall(x/S/2+.5,y/S/2+.5,z/S/2+.5,((rad/S/2)**2)*(80+12),12);
+ball(-.42,.55,.8,.54);ball(.42,.55,.8,.54);ball(0,.6,.65,.56);ball(0,.34,1.05,.4);
+for(let i=0;i<9;i++){const t=i/8;ball(.0+t*t*.5,.12-t*.3,.1-t*1.9,.36-.17*t)}
+mc.update();add(mc);
+const mat=skin(pink),belly=skin(0xffc9d4);
+tube([V(.45,-.22,-1.7),V(1.2,-.15,-2.6),V(2.2,.3,-2.7),V(2.7,1.1,-2.3)],.36,.02,mat);
+tube([V(.45,0,-1.75),V(1.2,.15,-2.65),V(2.2,.65,-2.75),V(2.75,1.35,-2.3)],.14,.01,skin(0xffb6c8,{transparent:true,opacity:.7}));
+for(const q of[-1,1]){
+ const eye=add(new THREE.Mesh(new THREE.SphereGeometry(.17,32,24),new THREE.MeshPhysicalMaterial({color:0x07060a,roughness:.04,clearcoat:1})));eye.position.set(q*.62,.8,1.27);
+ const hl=add(new THREE.Mesh(new THREE.SphereGeometry(.04,12,8),new THREE.MeshBasicMaterial({color:0xffffff})));hl.position.set(q*.62-.05,.88,1.44);
+ [[.55,[1.55,1.55,.1]],[.15,[1.95,.95,0]],[-.25,[1.9,.3,.05]]].forEach(([dy,end],i)=>{const c=tube([V(q*.75,.55+dy*.55,.45),V(q*(1.2+end[0]*.1),.55+dy*1.1,.3),V(q*end[0],end[1]+.2,end[2])],.11,.025,skin(gillC,{emissive:0x80102a,emissiveIntensity:.5}));
+  for(let k=0;k<130;k++){const t=.2+R()*.8,p=c.getPointAt(t),d=V(R()-.5,R()-.5,R()-.5).normalize().multiplyScalar(.09+R()*.09);d.y-=.04;tube([p,p.clone().addScaledVector(d,.6),p.clone().add(d)],.02,.01,skin(0xff6b8c,{emissive:0x90203a,emissiveIntensity:.5}),ax,6)}});
+ for(const [bx,by,bz,f] of[[.5,.0,.45,1],[.55,-.2,-1.1,.9]]){const h=V(q*(bx+.62*f),by-.75,bz+.45);tube([V(q*bx,by,bz),V(q*(bx+.5),by-.3,bz+.05),h],.19*f,.1*f,mat);
+  for(const a of[-.8,-.27,.27,.8])tube([h,h.clone().add(V(Math.sin(a)*.22+q*.1,-.12,.2)),h.clone().add(V(Math.sin(a)*.42+q*.16,-.2,.34*Math.cos(a)))],.065,.038,belly,ax,10)}
+ const ch=add(new THREE.Mesh(new THREE.SphereGeometry(.16,24,16),new THREE.MeshBasicMaterial({color:0xff4f7e,transparent:true,opacity:.22,depthWrite:false})));ch.position.set(q*.8,.45,1.33);ch.scale.set(1,.6,.35);
+}
+tube([V(-.46,.43,1.6),V(-.22,.32,1.72),V(0,.3,1.74),V(.22,.32,1.72),V(.46,.43,1.6)],.022,.022,skin(0x7a1f3f),ax,30);
+ax.rotation.set(-.05,-.12,.04);
+// sea floor
+const rock=new THREE.IcosahedronGeometry(1,2);for(let i=0;i<420;i++){const m=add(new THREE.Mesh(rock,new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.55+R()*.1,.15+R()*.2,.06+R()*.14),roughness:.6})),sc);const k=.12+R()*.3;m.scale.set(k*1.3,k*.7,k);m.position.set((R()-.5)*16,-1.75+R()*.2,(R()-.6)*18);m.rotation.set(R()*3,R()*3,R()*3)}
+for(let i=0;i<60;i++){const x=(R()<.5?-1:1)*(2.4+R()*5),z=-2-R()*9,h=1.5+R()*4;tube([V(x,-1.8,z),V(x+R()-.5,-1.8+h*.5,z),V(x+(R()-.5)*1.6,-1.8+h,z)],.11,.01,new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.4+R()*.08,.6,.14),roughness:.5}),sc,16)}
+// particles, bubbles
+for(let i=0;i<500;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.006+R()*.014,6,5),new THREE.MeshBasicMaterial({color:0x9fe8ff,transparent:true,opacity:.6}));m.position.set((R()-.5)*9,(R()-.4)*10,(R()-.5)*12);sc.add(m)}
+for(let i=0;i<26;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.02+R()*.07,24,16),new THREE.MeshPhysicalMaterial({transmission:1,roughness:0,ior:1.2,thickness:.1,envMapIntensity:4}));m.position.set((R()-.5)*5,R()*5-.5,(R()-.5)*4-1);sc.add(m)}
+// light rays
+const rc=document.createElement('canvas');rc.width=128;rc.height=512;const q2=rc.getContext('2d');let lg=q2.createLinearGradient(0,0,128,0);lg.addColorStop(0,'#000');lg.addColorStop(.5,'#fff');lg.addColorStop(1,'#000');q2.fillStyle=lg;q2.fillRect(0,0,128,512);q2.globalCompositeOperation='multiply';lg=q2.createLinearGradient(0,0,0,512);lg.addColorStop(0,'#fff');lg.addColorStop(1,'#000');q2.fillStyle=lg;q2.fillRect(0,0,128,512);
+const rt=new THREE.CanvasTexture(rc);for(let i=0;i<7;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(.6+R()*1.2,14),new THREE.MeshBasicMaterial({map:rt,color:0x7fe0ff,transparent:true,opacity:.09,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));m.position.set(-5+i*1.7+R(),3,-4-R()*3);m.rotation.z=.3;sc.add(m)}
+sc.add(new THREE.HemisphereLight(0x8fdcff,0x1a0a20,.7));
+const key=new THREE.SpotLight(0xfff0e0,220,30,.5,.8,2);key.position.set(-3,7,5);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.bias=-.0005;sc.add(key);
+for(const [c,i,p] of[[0x3fd8ff,3.5,[5,3,-4]],[0xff6fb0,2,[-5,1,-3]]]){const d=new THREE.DirectionalLight(c,i);d.position.set(...p);sc.add(d)}
+const cp=new EffectComposer(r);cp.addPass(new RenderPass(sc,cam));cp.addPass(new BokehPass(sc,cam,{focus:cam.position.distanceTo(V(0,.6,1.2)),aperture:.0022,maxblur:.011}));cp.addPass(new UnrealBloomPass(new THREE.Vector2(W,H),.28,.6,.85));cp.addPass(new OutputPass());
+cp.render();window.done=true;
+</script>
